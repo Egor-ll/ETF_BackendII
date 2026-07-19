@@ -9,23 +9,73 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.util.HtmlUtils;
 
+import com.minimarket.assembler.CategoriaModelAssembler;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
+import org.springframework.hateoas.CollectionModel;
+import org.springframework.hateoas.EntityModel;
+
+import java.util.ArrayList;
+
+import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.linkTo;
+import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.methodOn;
+
 import java.util.List;
 
 @RestController
 @RequestMapping("/api/categorias")
+@Tag(name = "Categorías", description = "Operaciones relacionadas con la gestión de categorías.")
 public class CategoriaController {
 
     private final CategoriaService categoriaService;
+    private final CategoriaModelAssembler assembler;
 
-    public CategoriaController(CategoriaService categoriaService) {
+    public CategoriaController(CategoriaService categoriaService,
+            CategoriaModelAssembler assembler) {
         this.categoriaService = categoriaService;
+        this.assembler = assembler;
     }
+
+    @Operation(summary = "Listar categorías", description = "Obtiene la lista completa de categorías registradas.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Lista obtenida correctamente"),
+            @ApiResponse(responseCode = "401", description = "No autorizado"),
+            @ApiResponse(responseCode = "403", description = "Acceso denegado"),
+            @ApiResponse(responseCode = "500", description = "Error interno del servidor")
+    })
 
     @GetMapping
     @PreAuthorize("hasAnyRole('CLIENTE', 'EMPLEADO', 'ADMINISTRADOR')")
-    public ResponseEntity<List<Categoria>> listarCategorias() {
-        return ResponseEntity.ok(categoriaService.findAll());
+    public ResponseEntity<CollectionModel<EntityModel<Categoria>>> listarCategorias() {
+
+        List<EntityModel<Categoria>> categorias = new ArrayList<>();
+
+        for (Categoria categoria : categoriaService.findAll()) {
+            categorias.add(assembler.toModel(categoria));
+        }
+
+        CollectionModel<EntityModel<Categoria>> collectionModel = CollectionModel.of(
+                categorias,
+                linkTo(methodOn(CategoriaController.class)
+                        .listarCategorias())
+                        .withSelfRel());
+
+        return ResponseEntity.ok(collectionModel);
     }
+
+    @Operation(summary = "Obtener categoría por ID", description = "Obtiene una categoría mediante su identificador.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Categoría encontrada"),
+            @ApiResponse(responseCode = "400", description = "ID inválido"),
+            @ApiResponse(responseCode = "401", description = "No autorizado"),
+            @ApiResponse(responseCode = "403", description = "Acceso denegado"),
+            @ApiResponse(responseCode = "404", description = "Categoría no encontrada"),
+            @ApiResponse(responseCode = "500", description = "Error interno del servidor")
+    })
 
     @GetMapping("/{id}")
     @PreAuthorize("hasAnyRole('CLIENTE', 'EMPLEADO', 'ADMINISTRADOR')")
@@ -35,15 +85,39 @@ public class CategoriaController {
         }
 
         Categoria categoria = categoriaService.findById(id);
-        return categoria != null ? ResponseEntity.ok(categoria) : ResponseEntity.notFound().build();
+        return categoria != null ? ResponseEntity.ok(
+                assembler.toModel(categoria)) : ResponseEntity.notFound().build();
     }
+
+    @Operation(summary = "Crear categoría", description = "Crea una nueva categoría.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "201", description = "Categoría creada correctamente"),
+            @ApiResponse(responseCode = "400", description = "Datos inválidos"),
+            @ApiResponse(responseCode = "401", description = "No autorizado"),
+            @ApiResponse(responseCode = "403", description = "Acceso denegado"),
+            @ApiResponse(responseCode = "500", description = "Error interno del servidor")
+    })
 
     @PostMapping
     @PreAuthorize("hasAnyRole('EMPLEADO', 'ADMINISTRADOR')")
     public ResponseEntity<?> guardarCategoria(@Valid @RequestBody Categoria categoria) {
         sanitizarCategoria(categoria);
-        return ResponseEntity.status(HttpStatus.CREATED).body(categoriaService.save(categoria));
+        Categoria creada = categoriaService.save(categoria);
+
+        return ResponseEntity
+                .status(HttpStatus.CREATED)
+                .body(assembler.toModel(creada));
     }
+
+    @Operation(summary = "Actualizar categoría", description = "Actualiza una categoría existente.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Categoría actualizada correctamente"),
+            @ApiResponse(responseCode = "400", description = "ID o datos inválidos"),
+            @ApiResponse(responseCode = "401", description = "No autorizado"),
+            @ApiResponse(responseCode = "403", description = "Acceso denegado"),
+            @ApiResponse(responseCode = "404", description = "Categoría no encontrada"),
+            @ApiResponse(responseCode = "500", description = "Error interno del servidor")
+    })
 
     @PutMapping("/{id}")
     @PreAuthorize("hasAnyRole('EMPLEADO', 'ADMINISTRADOR')")
@@ -59,8 +133,21 @@ public class CategoriaController {
 
         categoria.setId(id);
         sanitizarCategoria(categoria);
-        return ResponseEntity.ok(categoriaService.save(categoria));
+        Categoria actualizada = categoriaService.save(categoria);
+
+        return ResponseEntity.ok(
+                assembler.toModel(actualizada));
     }
+
+    @Operation(summary = "Eliminar categoría", description = "Elimina una categoría mediante su identificador.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "Categoría eliminada correctamente"),
+            @ApiResponse(responseCode = "400", description = "ID inválido"),
+            @ApiResponse(responseCode = "401", description = "No autorizado"),
+            @ApiResponse(responseCode = "403", description = "Acceso denegado"),
+            @ApiResponse(responseCode = "404", description = "Categoría no encontrada"),
+            @ApiResponse(responseCode = "500", description = "Error interno del servidor")
+    })
 
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole('ADMINISTRADOR')")

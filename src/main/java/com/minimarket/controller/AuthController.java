@@ -16,8 +16,14 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.util.HtmlUtils;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 @RestController
 @RequestMapping("/auth")
+@Tag(name = "Autenticación", description = "Operaciones relacionadas con la autenticación de usuarios.")
 public class AuthController {
 
     private final AuthenticationManager authenticationManager;
@@ -26,18 +32,26 @@ public class AuthController {
     private final ActividadSeguridadService actividadSeguridadService;
 
     public AuthController(AuthenticationConfiguration authenticationConfiguration,
-                          JwtUtil jwtUtil,
-                          CustomUserDetailsService customUserDetailsService,
-                          ActividadSeguridadService actividadSeguridadService) throws Exception {
+            JwtUtil jwtUtil,
+            CustomUserDetailsService customUserDetailsService,
+            ActividadSeguridadService actividadSeguridadService) throws Exception {
         this.authenticationManager = authenticationConfiguration.getAuthenticationManager();
         this.jwtUtil = jwtUtil;
         this.customUserDetailsService = customUserDetailsService;
         this.actividadSeguridadService = actividadSeguridadService;
     }
 
+    @Operation(summary = "Iniciar sesión", description = "Autentica al usuario y devuelve un token JWT válido.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Autenticación exitosa"),
+            @ApiResponse(responseCode = "400", description = "Solicitud inválida"),
+            @ApiResponse(responseCode = "401", description = "Usuario o contraseña incorrectos"),
+            @ApiResponse(responseCode = "500", description = "Error interno del servidor")
+    })
+
     @PostMapping("/login")
     public ResponseEntity<?> login(@Valid @RequestBody LoginRequest loginRequest,
-                                   HttpServletRequest request) {
+            HttpServletRequest request) {
 
         sanitizarLoginRequest(loginRequest);
 
@@ -48,9 +62,7 @@ public class AuthController {
             authenticationManager.authenticate(
                     new UsernamePasswordAuthenticationToken(
                             username,
-                            loginRequest.getPassword()
-                    )
-            );
+                            loginRequest.getPassword()));
 
             UserDetails userDetails = customUserDetailsService.loadUserByUsername(username);
 
@@ -60,8 +72,7 @@ public class AuthController {
                     username,
                     "LOGIN_EXITOSO",
                     "Inicio de sesión correcto",
-                    ipOrigen
-            );
+                    ipOrigen);
 
             return ResponseEntity.ok(new LoginResponse(token));
 
@@ -70,8 +81,7 @@ public class AuthController {
                     username,
                     "LOGIN_FALLIDO",
                     "Intento de inicio de sesión con credenciales inválidas",
-                    ipOrigen
-            );
+                    ipOrigen);
 
             return ResponseEntity
                     .status(HttpStatus.UNAUTHORIZED)
